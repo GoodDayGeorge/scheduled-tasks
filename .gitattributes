@@ -1,0 +1,11 @@
+* text=auto eol=lf
+
+# Windows 批处理必须是 CRLF，否则 cmd 解析 @echo off 会出怪问题
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.db binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary

@@ -1,0 +1,3 @@
+# 运行时唯一第三方依赖：解析证监会公告 PDF（仅 sources.fetch_limit 用到）
+# 本机若已有 .pylib/pypdf 可跳过安装；GitHub Actions 里必须装。
+pypdf==7.0.0
