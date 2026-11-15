@@ -4,8 +4,7 @@
 用法： python qdii/site.py [--open] [--out PATH]
 输出： public/index.html（单文件，双击即用，无需服务器）
 
-public/ 是仓库里唯一对外发布的目录，GitHub Pages 只指向它；
-docs/ 放内部文档，永远不进 Pages。
+public/ 是唯一对外发布的目录，GitHub Pages 只指向它。
 """
 from __future__ import annotations
 

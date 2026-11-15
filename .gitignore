@@ -27,6 +27,10 @@ data/*.db-shm
 # runs the pipeline once to get it.
 public/
 
+# Internal notes: architecture, caliber rules, failure write-ups. These stay
+# on the machine that runs collection and are never pushed to a remote.
+docs/
+
 # ---- Tracked on purpose (do not ignore) ----
 # data/qdii.db   snapshot history, the only asset that cannot rebuild
 

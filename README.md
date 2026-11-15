@@ -50,8 +50,7 @@ config/        渠道配置（CSV）与凭据模板
   platforms.csv  平台字典，含直销/代销类型
   channels.csv   份额 × 渠道的例外情况
 data/          qdii.db（历史，入库）与各类生成物（不入库）
-public/        GitHub Pages 发布物，每次运行重建
-docs/          内部文档：架构说明与调研（不会公开）
+public/        GitHub Pages 发布物，每次运行重建（不入库）
 tests/         解析回归夹具（来自真实公告）与测试
 ```
 
@@ -61,13 +60,13 @@ tests/         解析回归夹具（来自真实公告）与测试
 `<input>`。于是用 `radio` + `:checked ~` 兄弟选择器做筛选。代价是不能排序（CSS 不能
 重排 DOM），所以行序在生成时固定。排序和 CSV 导出在网页版里。
 
-**`docs/` 永远不会成为 Pages 站点。** 发布物单独放在 `public/`，`docs/` 只存内部笔记。
+**发布目录和内部笔记分开。** 对外只有 `public/`，它由每次构建重建；`docs/` 存放架构
+说明与调研，只留在本机，不进 git，也不进 Pages。
 
 ## 文档
 
-- [架构说明](docs/architecture.md)：分层、12 条口径规则、风险表、运维手册、变更记录
-- [调研与可行性](docs/qdii-limit-tracker.md)：这份数据为什么难做，口径怎么定
 - [渠道配置](config/README.md)：怎么新增平台或标注份额的渠道归属
+- `docs/` 下的架构说明与调研**只在本地**，不随仓库分发
 
 ## 免责
 
