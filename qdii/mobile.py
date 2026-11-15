@@ -235,7 +235,7 @@ def build(rows, changes=None, date="", link=None, weekday="", skip_paused=False)
                '<br>数据：天天基金 + 证监会基金披露平台 ｜ 仅供参考，不构成投资建议</footer>')
     if link:
         out.append(f'<footer><a href="{_esc(link)}" style="color:#0b57a4">'
-                   f'电脑上打开完整版（可排序 / 导出 CSV）</a></footer>')
+                   f'完整版（可排序 / 导出 CSV）</a></footer>')
     out.append("</div>")
     return "".join(out)
 
