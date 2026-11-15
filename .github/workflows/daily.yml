@@ -1,0 +1,134 @@
+name: daily
+
+on:
+  schedule:
+    # 21:30 Asia/Shanghai, Monday to Friday. GitHub cron is UTC and does
+    # not follow DST; China has none, so 13:30 UTC is stable year-round.
+    # Queued jobs may start 5-30 minutes late at peak times.
+    - cron: "30 13 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Send the PushPlus message"
+        type: boolean
+        default: true
+      collect_limit:
+        description: "Collect only the first N funds (0 = all)"
+        type: string
+        default: "0"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      # tracker.py exits 1 only when the failure rate crosses the health
+      # threshold. The page is still worth publishing in that case, so the
+      # exit code is carried forward instead of aborting here.
+      collected: ${{ steps.collect.outputs.code }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Keep history so the bot commit stacks on top linearly.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Collect
+        id: collect
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          set +e
+          limit="${{ inputs.collect_limit }}"
+          if [ -n "$limit" ] && [ "$limit" != "0" ]; then
+            python qdii/tracker.py --limit "$limit"
+          else
+            python qdii/tracker.py
+          fi
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" != "0" ]; then
+            echo "::warning::collection exited with $code; publishing anyway"
+          fi
+
+      - name: Build report and pages
+        env:
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          PUSHPLUS_TOPIC: ${{ secrets.PUSHPLUS_TOPIC }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          PUSH_FLAG=--push
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.push }}" = "false" ]; then
+            PUSH_FLAG=--no-push
+          fi
+          python qdii/daily.py "$PUSH_FLAG"
+          python qdii/render.py
+          python qdii/site.py
+
+      - name: Commit snapshot
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Only the database is committed: it holds the snapshot history,
+          # the one thing that cannot be rebuilt. public/ is ignored and
+          # ships to Pages directly from the artifact below.
+          git add data/qdii.db
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -s -m "data: daily snapshot $(date -u +%Y-%m-%d)"
+          git push
+
+      - uses: actions/configure-pages@v5
+
+      # Only public/ is uploaded. docs/ holds internal notes and is never
+      # served by Pages.
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Runs last on purpose: the page is live before the workflow turns red,
+  # so a bad collection night still leaves yesterday's data reachable.
+  report:
+    needs: [build, deploy]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if collection was unhealthy
+        if: needs.build.outputs.collected != '0'
+        run: |
+          echo "::error::collection exited with ${{ needs.build.outputs.collected }}"
+          exit 1
+      - name: Collection healthy
+        run: echo "collection exited 0"
