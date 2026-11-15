@@ -16,6 +16,13 @@ import store
 
 
 def main():
+    # Windows 控制台默认 GBK，打印 ✅ 会抛 UnicodeEncodeError；CI 的日志
+    # 也是同样的坑。用 replace 兜底，符号降级但不中断。
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except (AttributeError, OSError):
+        pass
+
     rows = store.recent_runs(10)
     if not rows:
         print("还没有运行记录。先跑一次 python qdii\\tracker.py")
