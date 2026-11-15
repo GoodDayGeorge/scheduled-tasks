@@ -1,15 +1,16 @@
-# ---- 凭据：只留在本机 ----
-# 真实令牌绝不入库；仓库里只提交 notify.env.example 模板
+# ---- Credentials: kept on this machine only ----
+# Real tokens never enter the repo; only notify.env.example is committed.
 config/notify.env
 
-# ---- 依赖 ----
-# .pylib/ 是手工解压到本地的 pypdf（当时 pip 被沙箱挡住），属于安装产物；
-# 换机器/CI 由 requirements.txt 装，不该把 3.7MB 的库塞进仓库
+# ---- Dependencies ----
+# .pylib/ is a hand-unpacked pypdf (pip was blocked by a sandbox at the
+# time). It is an install artifact, so requirements.txt declares it
+# instead of committing 3.7MB of vendor code.
 .pylib/
 __pycache__/
 *.py[cod]
 
-# ---- 每次运行都会重写的生成物 ----
+# ---- Regenerated on every run ----
 data/*.html
 data/snapshot_*.csv
 data/daily.txt
@@ -21,10 +22,14 @@ data/*.db-journal
 data/*.db-wal
 data/*.db-shm
 
-# ---- 入库的两样东西（不要在此忽略）----
-# data/qdii.db   历史快照，唯一无法重建的资产
-# docs/index.html  GitHub Pages 的发布物
+# public/ is the Pages artifact, rebuilt by every run. deploy-pages ships
+# it straight from the build, so it never needs to be in git. A fresh clone
+# runs the pipeline once to get it.
+public/
 
-# ---- 临时 ----
+# ---- Tracked on purpose (do not ignore) ----
+# data/qdii.db   snapshot history, the only asset that cannot rebuild
+
+# ---- Scratch ----
 .tmp/
 *.log

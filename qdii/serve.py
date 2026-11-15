@@ -1,11 +1,11 @@
-"""把 data/ 目录用 HTTP 分享到局域网，手机连同 Wi-Fi 就能打开可筛选网页版。
+"""把 public/ 目录用 HTTP 分享到局域网，手机连同 Wi-Fi 就能打开可筛选网页版。
 
 用法：
   python qdii/serve.py            # 默认端口 8848，打印手机访问地址
   python qdii/serve.py --port 9000
   python qdii/serve.py --open     # 顺手在本机浏览器打开
 
-页面是纯静态的（data/index.html 内嵌数据），手机加载一次就能筛选、排序、导出 CSV。
+页面是纯静态的（public/index.html 内嵌数据），手机加载一次就能筛选、排序、导出 CSV。
 关掉窗口服务即停止；推送里的链接同样随之失效（daily.py 现场探测端口，不在线就不放链接）。
 """
 from __future__ import annotations
@@ -44,9 +44,9 @@ def main():
     if "--port" in sys.argv:
         port = int(sys.argv[sys.argv.index("--port") + 1])
 
-    data_dir = os.path.join(ROOT, "data")
+    data_dir = os.path.join(ROOT, "public")
     if not os.path.exists(os.path.join(data_dir, "index.html")):
-        print("data/index.html 不存在，先跑一次 run_daily.bat 或 python qdii/site.py")
+        print("public/index.html 不存在，先跑一次 run_daily.bat 或 python qdii/site.py")
         return 1
 
     handler = functools.partial(Handler, directory=data_dir)

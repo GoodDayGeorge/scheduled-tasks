@@ -1,8 +1,11 @@
 """
 生成可交互的限购表：支持排序、筛选（公司/指数/状态/渠道/费率/限额）、导出 CSV。
 
-用法： python qdii/site.py [--open]
-输出： data/index.html（单文件，双击即用，无需服务器）
+用法： python qdii/site.py [--open] [--out PATH]
+输出： public/index.html（单文件，双击即用，无需服务器）
+
+public/ 是仓库里唯一对外发布的目录，GitHub Pages 只指向它；
+docs/ 放内部文档，永远不进 Pages。
 """
 from __future__ import annotations
 
@@ -270,6 +273,13 @@ render();
 </script></body></html>"""
 
 
+def output_path():
+    """Pages 发布物固定写 public/index.html；--out 可覆盖（本地调试用）。"""
+    if "--out" in sys.argv:
+        return sys.argv[sys.argv.index("--out") + 1]
+    return os.path.join(ROOT, "public", "index.html")
+
+
 def main():
     con = present.connect()
     rows = present.build_rows(con)
@@ -285,12 +295,14 @@ def main():
     html = (HTML.replace("__DATA__", json.dumps(data, ensure_ascii=False))
                 .replace("__PLATFORMS__", json.dumps(config.load_platforms(), ensure_ascii=False))
                 .replace("__LEGEND__", "<br>".join(present.LEGEND + [present.DISCLAIMER])))
-    out = os.path.join(ROOT, "data", "index.html")
+    out = output_path()
+    if os.path.dirname(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:
         fh.write(html)
     print(f"已生成: {out}  ({len(data)} 只)")
-    if "--open" in sys.argv:
-        webbrowser.open("file:///" + out.replace("\\", "/"))
+    if "--open" in sys.argv and os.environ.get("GITHUB_ACTIONS") != "true":
+        webbrowser.open("file:///" + os.path.abspath(out).replace("\\", "/"))
 
 
 if __name__ == "__main__":

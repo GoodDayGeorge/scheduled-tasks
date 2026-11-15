@@ -1,13 +1,15 @@
-"""把 data/index.html 传到 GitHub 仓库，用 GitHub Pages 提供公网地址。
+"""把 public/index.html 传到 GitHub 仓库，用 GitHub Pages 提供公网地址。
 
 微信消息里只能放静态内容（PushPlus 会剥掉 <script> 和表单控件），
 想在手机上有筛选/排序，页面必须挂在公网上——本机 serve.py 那条路要同 Wi-Fi + 防火墙放行。
+
+GitHub Actions 里不需要本脚本：workflow 自己 commit + push，Pages 从仓库发布。
 
 配置（config/notify.env）：
     GH_TOKEN=github_pat_xxx     # fine-grained token，只给这一个仓库 Contents: Read and write
     GH_REPO=用户名/仓库名        # 公开仓库（私有仓库的 Pages 要付费）
     GH_BRANCH=main              # 可选，默认 main
-    GH_PATH=index.html          # 可选，仓库里的路径
+    GH_PATH=public/index.html   # 可选，仓库里的路径
 
 用法：
     python qdii/publish.py          # 上传并打印网址
@@ -31,7 +33,7 @@ sys.path.insert(0, HERE)
 import notify  # noqa: F401  —— 导入即加载 config/notify.env
 
 API = "https://api.github.com"
-SRC = os.path.join(ROOT, "data", "index.html")
+SRC = os.path.join(ROOT, "public", "index.html")
 
 
 def cfg(name, default=""):
@@ -70,7 +72,7 @@ def page_url(repo, branch):
 
 def main():
     token, repo = cfg("GH_TOKEN"), cfg("GH_REPO")
-    branch, path = cfg("GH_BRANCH", "main"), cfg("GH_PATH", "index.html")
+    branch, path = cfg("GH_BRANCH", "main"), cfg("GH_PATH", "public/index.html")
     check_only = "--check" in sys.argv
 
     if not token or not repo:
@@ -82,7 +84,7 @@ def main():
         print(f"GH_REPO 格式应为 用户名/仓库名，当前是 {repo!r}")
         return 1
     if not os.path.exists(SRC):
-        print("data/index.html 不存在，先跑 python qdii/site.py")
+        print("public/index.html 不存在，先跑 python qdii/site.py")
         return 1
 
     api_path = urllib.parse.quote(path)

@@ -83,16 +83,19 @@ def dashboard_url() -> str | None:
 
     优先级：
       1. DASHBOARD_URL（显式配置，局域网或任何地址）
-      2. 配了 GH_REPO（GitHub Pages 已上传）→ 用 Pages 地址
+      2. GH_REPO 或 CI 的 GITHUB_REPOSITORY → 拼出 Pages 地址
       3. DASHBOARD_URL=auto → 现场探测本机 8848
     局域网地址在电脑本机永远探测成功，所以绝不默认附带（v0.3.4 的教训）。
     """
     url = (os.environ.get("DASHBOARD_URL") or "").strip()
     if url and url != "auto":
         return url
-    repo = (os.environ.get("GH_REPO") or "").strip()
+    # 本机用 GH_REPO，Actions 里 GitHub 自己会注入 GITHUB_REPOSITORY
+    repo = (os.environ.get("GH_REPO")
+            or os.environ.get("GITHUB_REPOSITORY") or "").strip()
     if repo and "/" in repo:
-        return publish.page_url(repo, (os.environ.get("GH_BRANCH") or "main").strip())
+        branch = (os.environ.get("GH_BRANCH") or "main").strip()
+        return publish.page_url(repo, branch)
     if url == "auto":
         ip = netinfo.lan_ip()
         if ip and netinfo.port_open(ip, DASH_PORT):
