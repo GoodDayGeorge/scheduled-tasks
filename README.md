@@ -37,7 +37,7 @@ Windows 用户可以直接双击 `run_daily.bat`，它跑完整流程。测试�
 
 ```
 qdii/          采集与分析代码
-  pipeline.py    每日流水线，本机与 CI 共用同一个入口
+  pipeline.py    本地编排（CI 由 .github/workflows/daily.yml 编排）
   tracker.py     采集编排
   sources.py     数据源（天天基金 / 证监会披露平台）
   store.py       SQLite 存储与版本化迁移

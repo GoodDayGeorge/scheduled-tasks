@@ -1,19 +1,27 @@
-"""Daily pipeline: one code path for local runs and GitHub Actions.
+"""Local pipeline orchestrator.
 
-The point is that there is no separate CI script. Both environments run
-exactly these steps; only the environment differs, and each difference is
-read from the environment rather than hard-coded per platform:
+Local runs (run_daily.bat) go through this file: it runs the steps below in
+order, each in a child process. CI does NOT call this module -- GitHub
+Actions orchestrates the same business modules from
+.github/workflows/daily.yml, which also handles the git commit and Pages
+deploy that have no local equivalent. Keep the two step lists in sync when
+adding a step.
+
+Environment differences are read from the environment rather than
+hard-coded per platform:
 
     secrets        config/notify.env locally, secrets.* in CI
     browser        opens the page locally, never in CI
-    GitHub upload  publish.py locally; in CI the workflow pushes the repo
+    GitHub upload  publish.py locally; in CI the workflow deploys Pages
     dependencies   .pylib locally, pip install in CI
 
 Usage:
-    python qdii/pipeline.py              # full run, push enabled
-    python qdii/pipeline.py --no-push    # collect and build only
-    python qdii/pipeline.py --open       # open the page when done
-    python qdii/pipeline.py --step pages # run a single step (debugging)
+    python qdii/pipeline.py                    # full run, push enabled
+    python qdii/pipeline.py --no-push          # collect and build only
+    python qdii/pipeline.py --open             # open the page when done
+    python qdii/pipeline.py --step pages       # run a single step
+    python qdii/pipeline.py --step collect,pages   # run several steps
+    python qdii/pipeline.py --list             # show every step (same as --help)
 """
 from __future__ import annotations
 
@@ -27,6 +35,33 @@ ROOT = os.path.dirname(HERE)
 # GitHub sets this in every Actions run. Used to skip the steps that only
 # make sense on a developer machine.
 CI = os.environ.get("GITHUB_ACTIONS") == "true"
+
+# Step names and what they do. Single source for --list and for the error
+# message when --step gets an unknown name.
+STEP_DOCS = [
+    ("collect", "采集净值 / 申购状态 / 费率 / 跟踪误差 / 限额，写入数据库"),
+    ("report",  "生成日报并推送（--no-push 时只生成不推送）"),
+    ("render",  "生成静态长图 data/report_<日期>.html"),
+    ("pages",   "生成交互页 public/index.html"),
+    ("publish", "上传 public/index.html 到 GitHub Pages（仅本机，CI 跳过）"),
+    ("status",  "打印最近 10 次运行状态"),
+]
+STEP_DESC = dict(STEP_DOCS)
+
+
+def usage(stream=sys.stdout):
+    """Print options and the ordered step list."""
+    print("用法: python qdii/pipeline.py [选项]", file=stream)
+    print("", file=stream)
+    print("选项:", file=stream)
+    print("  --no-push             只采集和生成，不推送", file=stream)
+    print("  --open                完成后打开交互页（CI 忽略）", file=stream)
+    print("  --step NAME[,NAME]    只跑指定步骤，逗号分隔", file=stream)
+    print("  --list, --help        显示本说明", file=stream)
+    print("", file=stream)
+    print("步骤（默认按此顺序全部执行）:", file=stream)
+    for name, desc in STEP_DOCS:
+        print(f"  {name:<8} {desc}", file=stream)
 
 
 def run(name, args):
@@ -56,9 +91,9 @@ def steps(push=True, open_page=False):
         ("status", ["qdii/status.py"]),
     ]
     if CI:
-        # In CI the artifact ships as a commit from the workflow itself.
-        # Running publish.py there would need a second token and could
-        # race with that commit.
+        # Only reached when this file runs with GITHUB_ACTIONS=true as a
+        # local simulation. The real workflow never calls this module; it
+        # orchestrates the steps itself and deploys Pages via deploy-pages.
         out = [s for s in out if s[0] != "publish"]
     return out
 
@@ -72,19 +107,37 @@ def main():
         pass
 
     argv = sys.argv[1:]
+    if {"-h", "--help", "--list"} & set(argv):
+        usage()
+        return 0
+
     push = "--no-push" not in argv
     open_page = "--open" in argv and not CI
 
     wanted = None
     if "--step" in argv:
-        wanted = argv[argv.index("--step") + 1]
+        i = argv.index("--step")
+        value = argv[i + 1] if i + 1 < len(argv) else ""
+        if not value or value.startswith("-"):
+            print("错误: --step 后面要跟步骤名，例如 --step pages", file=sys.stderr)
+            usage(sys.stderr)
+            return 2
+        wanted = [s.strip() for s in value.split(",") if s.strip()]
+        unknown = [s for s in wanted if s not in STEP_DESC]
+        if unknown:
+            print(f"错误: 未知步骤 {', '.join(unknown)}", file=sys.stderr)
+            usage(sys.stderr)
+            return 2
 
     plan = steps(push=push, open_page=open_page)
     if wanted:
-        plan = [s for s in plan if s[0] == wanted]
+        chosen = set(wanted)
+        skipped = [s for s in wanted if s not in {n for n, _ in plan}]
+        plan = [s for s in plan if s[0] in chosen]
+        if skipped:
+            print(f"[跳过] 当前环境不执行: {', '.join(skipped)}", flush=True)
         if not plan:
-            names = ", ".join(n for n, _ in steps(push, open_page))
-            print(f"unknown step {wanted!r}; choose from: {names}")
+            print("没有可执行的步骤。", file=sys.stderr)
             return 2
 
     failed = []

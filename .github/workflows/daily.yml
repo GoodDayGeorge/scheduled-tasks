@@ -1,5 +1,8 @@
 name: daily
 
+# CI orchestrator. Local runs use qdii/pipeline.py; both share the same
+# business modules, so when adding a step update pipeline.py's steps() too.
+
 on:
   schedule:
     # 21:30 Asia/Shanghai, Monday to Friday. GitHub cron is UTC and does
@@ -82,7 +85,9 @@ jobs:
             PUSH_FLAG=--no-push
           fi
           python qdii/daily.py "$PUSH_FLAG"
-          python qdii/render.py
+          # render.py is skipped on purpose: its output (data/report_*.html)
+          # is gitignored and not part of the Pages artifact, so it would be
+          # built and thrown away. Local runs still produce it.
           python qdii/site.py
 
       - name: Commit snapshot
