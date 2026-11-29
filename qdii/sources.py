@@ -104,8 +104,34 @@ def fetch_perf(code: str):
         out["short_name"] = m2.group(1).strip()
     return out
 
+# 详情页「交易状态」的写法 → 项目内部口径
+STATUS_MAP = {
+    "开放申购": "开放申购",
+    "限大额": "限制大额申购",
+    "暂停申购": "暂停申购",
+    "暂停交易": "暂停申购",
+    "封闭期": "暂停申购",
+}
+
+
 def fetch_status(code: str):
-    """当日申购状态（开放申购 / 限制大额申购 / 暂停申购）。"""
+    """当前申购状态（开放申购 / 限制大额申购 / 暂停申购）。
+
+    以基金详情页的「交易状态」为准，**不能读 lsjz 的最后一行**：QDII 在
+    海外休市日（如美股感恩节）当天统一暂停申赎，那一行会被当成"当前
+    暂停申购"，导致休市后所有基金集体误报（2026-11-28 实际发生）。
+    lsjz 只在详情页解析失败时兜底。
+    """
+    html = http(f"https://fund.eastmoney.com/{code}.html")
+    m = re.search(r"交易状态[：:]\s*(开放申购|限大额|暂停申购|暂停交易|封闭期)",
+                  strip_tags(html))
+    if m:
+        return STATUS_MAP[m.group(1)]
+    return _status_from_lsjz(code)
+
+
+def _status_from_lsjz(code: str):
+    """兜底：取净值列表最新一行的申购状态（休市日可能失真）。"""
     url = (f"https://api.fund.eastmoney.com/f10/lsjz?fundCode={code}"
            f"&pageIndex=1&pageSize=20&callback=cb")
     txt = http(url, referer="https://fundf10.eastmoney.com/jjjz_%s.html" % code)
@@ -293,6 +319,18 @@ def extract_limits(text: str):
         "sentence": strict[2],
     }
 
+def is_limit_announcement(title: str) -> bool:
+    """判断一条公告是不是「申购限额」公告。
+
+    限额公告只讲申购；海外休市（如美股感恩节）的临时公告会同时暂停申购
+    **和赎回**，标题里带「赎回」，它没有金额，拿来当限额会把已有额度冲成空
+    （2026-11-28 长信 500 元被冲掉）。
+    """
+    return (("申购" in title or "大额" in title)
+            and any(k in title for k in ("暂停", "限制", "调整"))
+            and "赎回" not in title)
+
+
 def pick_announcement(anns, name):
     """挑“管到本份额”的那条公告。
 
@@ -319,8 +357,7 @@ def fetch_limit(code: str, name: str | None = None):
     # 标题里“暂停/限制/调整”和“申购”可能隔很远（如“调整……I类份额申购……金额限制”），
     # 所以按关键词是否同时出现判断，不用距离。
     anns = [a for a in eid_announcements(fid, want=60)
-            if ("申购" in a["title"] or "大额" in a["title"])
-            and any(k in a["title"] for k in ("暂停", "限制", "调整"))]
+            if is_limit_announcement(a["title"])]
     if not anns:
         return {"ok": False, "reason": "未找到申购限制公告"}
 

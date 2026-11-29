@@ -118,6 +118,28 @@ class TestExtractForms(unittest.TestCase):
         self.assertEqual(sources.extract_limits("本基金恢复办理大额申购业务。"), {})
 
 
+class TestIsLimitAnnouncement(unittest.TestCase):
+    """限额公告的筛选：休市临时公告（同时暂停申购和赎回）不是限额公告。"""
+
+    def test_real_limit_titles(self):
+        for title in (
+            "关于大成纳斯达克100ETF联接（QDII）调整大额申购（含定期定额申购）的公告",
+            "长信标普100等权重指数（QDII）暂停大额申购（含定期定额投资）业务的公告",
+            "关于限制某基金申购金额的公告",
+        ):
+            with self.subTest(title=title):
+                self.assertTrue(sources.is_limit_announcement(title))
+
+    def test_holiday_suspension_is_not_limit(self):
+        title = ("长信美国标准普尔100等权重指数增强型证券投资基金"
+                 "暂停申购、赎回、定期定额投资等业务的公告")
+        self.assertFalse(sources.is_limit_announcement(title))
+
+    def test_unrelated(self):
+        self.assertFalse(sources.is_limit_announcement("关于恢复大额申购业务的公告"))
+        self.assertFalse(sources.is_limit_announcement("关于基金经理变更的公告"))
+
+
 class TestPickAnnouncement(unittest.TestCase):
     def ann(self, title, iid="1"):
         return {"instanceid": iid, "title": title}
