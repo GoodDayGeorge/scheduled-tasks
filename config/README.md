@@ -85,6 +85,20 @@ code,channel,state,note
 [配置警告] channels.csv 用了未定义渠道 'foo'（999999），请先加到 platforms.csv
 ```
 
+## 数据源配置（sources.env）
+
+申购限额公告默认按 `config/sources.env` 的顺序获取：
+
+```bash
+LIMIT_SOURCES=eastmoney,eid
+```
+
+- `eastmoney`：天天基金公告 API + 公告 PDF，带发布日期；GitHub Actions 可访问
+- `eid`：证监会基金披露平台；部分海外/CDN 节点会 405 或超时
+- 只有来源网络/接口/PDF 读取失败时才回退下一个来源
+- 公告正常但没有额度（如暂停申购）视为正常结果，不触发回退
+- 临时切换可直接设环境变量 `LIMIT_SOURCES=eid,eastmoney`，优先级高于文件
+
 ## 推送配置（notify.env）
 
 把 `notify.env.example` 复制成 `notify.env`，填其中一个即可：

@@ -65,18 +65,27 @@ def collect(code: str, index_key: str):
     except Exception as e:
         fail("status", e)
     for key, fn in (("basic", lambda: sources.fetch_basic(code)),
-                    ("te", lambda: sources.fetch_tracking_error(code)),
-                    ("limit", lambda: sources.fetch_limit(code, rec.get("short_name")))):
+                    ("te", lambda: sources.fetch_tracking_error(code))):
         try:
             val = fn()
             if key == "basic":
                 rec.update(val)
             elif key == "te":
                 rec["tracking_error"] = val
-            else:
-                rec.update({f"limit_{k}": v for k, v in val.items()})
         except Exception as e:
             fail(key, e)
+    try:
+        val = sources.fetch_limit(code, rec.get("short_name"))
+        rec.update({f"limit_{k}": v for k, v in val.items()})
+        if not val.get("ok"):
+            detail = val.get("reason") or "未找到可用限额来源"
+            errors.append("limit failed")
+            error_list.append((code, "limit", detail))
+    except Exception as e:
+        fail("limit", e)
+        rec["limit_ok"] = False
+        rec["limit_found"] = False
+        rec["limit_reason"] = f"{type(e).__name__}: {e}"
     try:
         # 该份额在代销渠道有没有售（天天基金为样本）——决定“代销额度”该不该显示
         rec["sold_agency"] = sources.fetch_agency_sold(code)
@@ -109,7 +118,8 @@ def main():
     seeds = SEEDS[:limit] if limit else SEEDS
     started_at = time.strftime("%Y-%m-%d %H:%M:%S")
     validate_config()
-    print(f"采集 {len(seeds)} 只基金…")
+    srcs = sources.limit_sources()
+    print(f"采集 {len(seeds)} 只基金（限额来源：{','.join(srcs)}）…")
     records = []
     t0 = time.time()
     with ThreadPoolExecutor(max_workers=4) as ex:
@@ -130,9 +140,14 @@ def main():
                       channel_rows=config.CHANNEL_ROWS)
 
     total = len(records)
-    ok = sum(1 for r in records if r.get("status"))
-    failed = total - ok
-    lim = sum(1 for r in records if r.get("limit_amount"))
+    status_ok = sum(1 for r in records if r.get("status"))
+    limit_failed = sum(1 for r in records if r.get("limit_ok") is False)
+    # 净值/状态缺失、或所有限额来源都失败，都算这只基金采集失败；
+    # 来源正常但没有限额（暂停申购）时 limit_ok=True，不算失败。
+    failed = sum(1 for r in records
+                 if not r.get("status") or r.get("limit_ok") is False)
+    ok = total - failed
+    lim = sum(1 for r in records if r.get("limit_amount") is not None)
     duration = time.time() - t0
     status = health.classify(total, ok, failed)
     errs = [e for r in records for e in r.get("error_list", [])]
@@ -144,8 +159,9 @@ def main():
         store.log_errors(today, errs)
     msg = health.build_message(time.strftime("%Y-%m-%d"), status, total, ok,
                                failed, duration, errs)
-    print(f"\n完成：{total} 只，净值/状态 {ok} 只，限额 {lim} 只，"
-          f"失败 {failed} 只，{duration:.0f}s  [{status}]")
+    print(f"\n完成：{total} 只，净值/状态 {status_ok} 只，限额 {lim} 只，"
+          f"失败 {failed} 只（其中限额源失败 {limit_failed} 只），"
+          f"{duration:.0f}s  [{status}]")
     print("CSV:", path)
     print(f"DB : {store.DB_PATH}")
     if errs:
@@ -163,7 +179,7 @@ def main():
     for r in records[:6]:
         print(f"  {r['code']} {r.get('short_name','?'):<28} "
               f"{r.get('status','?'):<8} 近1年 {r.get('ret_1y')}% "
-              f"误差 {r.get('tracking_error')}% 限额 {r.get('limit_limit_yuan')} 元")
+              f"误差 {r.get('tracking_error')}% 限额 {r.get('limit_amount')} 元")
 
 
 if __name__ == "__main__":

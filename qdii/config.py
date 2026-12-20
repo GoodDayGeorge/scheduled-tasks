@@ -1,4 +1,4 @@
-"""渠道与平台配置：加载 config/*.csv 并自检。
+"""渠道、平台与数据源配置：加载 config/*.csv / config/sources.env 并自检。
 
 维护方式见 config/README.md。
 """
@@ -49,6 +49,41 @@ def load_channel_rows():
                 out.setdefault(code, []).append(
                     (ch, (row.get("state") or "在售").strip(), (row.get("note") or "").strip()))
     return out
+
+
+DEFAULT_LIMIT_SOURCES = ("eastmoney", "eid")
+
+
+def _load_sources_env():
+    """读 config/sources.env 的 LIMIT_SOURCES（KEY=VALUE），返回原始值。"""
+    path = os.path.join(CONFIG_DIR, "sources.env")
+    if not os.path.exists(path):
+        return ""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                if k.strip() == "LIMIT_SOURCES":
+                    return v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def load_limit_sources():
+    """限额公告来源顺序：环境变量 LIMIT_SOURCES > config/sources.env > 默认。
+
+    返回小写来源名列表；未知来源由 sources.fetch_limit 记录为失败项。
+    """
+    raw = (os.environ.get("LIMIT_SOURCES") or "").strip()
+    if not raw:
+        raw = _load_sources_env()
+    names = [s.strip().lower() for s in raw.split(",") if s.strip()]
+    return names or list(DEFAULT_LIMIT_SOURCES)
+
 
 PLATFORMS = load_platforms()
 

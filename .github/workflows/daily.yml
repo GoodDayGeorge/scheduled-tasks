@@ -60,6 +60,7 @@ jobs:
         id: collect
         env:
           PYTHONIOENCODING: utf-8
+          LIMIT_SOURCES: eastmoney,eid
         run: |
           set +e
           limit="${{ inputs.collect_limit }}"

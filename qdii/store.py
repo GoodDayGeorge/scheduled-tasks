@@ -60,6 +60,12 @@ CREATE TABLE IF NOT EXISTS run_error (
     # v3：该份额在代销渠道是否有售（1/0/NULL=没查到）。1 表示天天基金开通了代销。
     #     没有代销渠道的份额，公告里的额度不该显示成「代销 N 元」。
     (3, "ALTER TABLE snapshot ADD COLUMN sold_agency INTEGER"),
+    # v4：限额公告来源与公告元信息，便于换源后追溯数值来自哪条公告。
+    (4, """
+ALTER TABLE snapshot ADD COLUMN limit_source TEXT;
+ALTER TABLE snapshot ADD COLUMN limit_announcement_date TEXT;
+ALTER TABLE snapshot ADD COLUMN limit_announcement_id TEXT;
+"""),
 ]
 
 
@@ -101,15 +107,18 @@ def save(records, write_csv=True, channel_rows=None):
                      r.get("mgmt_fee"), r.get("cust_fee"), r.get("svc_fee"), r.get("total_fee")))
         con.execute("""INSERT OR REPLACE INTO snapshot(trade_date,code,nav_date,nav,status,ret_1y,
                         ret_1y_plat,tracking_error,limit_yuan,limit_agency,limit_direct,limit_channel,
-                        limit_title,limit_pdf,limit_sentence,sold_agency)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        limit_title,limit_pdf,limit_sentence,sold_agency,
+                        limit_source,limit_announcement_date,limit_announcement_id)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (today, r["code"], r.get("nav_date"), r.get("nav"), r.get("status"),
                      r.get("ret_1y"), r.get("ret_1y_plat"),
                      r.get("tracking_error"),
                      r.get("limit_amount"), r.get("limit_agency"), r.get("limit_direct"),
                      None, r.get("limit_title"), r.get("limit_pdf_url"),
                      r.get("limit_sentence"),
-                     None if r.get("sold_agency") is None else int(bool(r["sold_agency"]))))
+                     None if r.get("sold_agency") is None else int(bool(r["sold_agency"])),
+                     r.get("limit_source"), r.get("limit_announcement_date"),
+                     r.get("limit_announcement_id")))
         con.execute("""INSERT OR REPLACE INTO fund_meta(code,fund_id,limit_ok,limit_reason,updated_at)
                        VALUES(?,?,?,?,datetime('now','localtime'))""",
                     (r["code"], r.get("limit_fund_id"), 1 if r.get("limit_ok") else 0,
@@ -135,7 +144,8 @@ def save(records, write_csv=True, channel_rows=None):
         return None
     cols = ["code", "index_key", "short_name", "company", "fund_type", "status",
             "nav_date", "ret_1y", "ret_1y_plat", "total_fee", "tracking_error",
-            "limit_limit_yuan", "limit_agency", "limit_direct",
+            "limit_amount", "limit_agency", "limit_direct",
+            "limit_source", "limit_announcement_date",
             "limit_title", "limit_sentence", "errors"]
     with open(path, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
